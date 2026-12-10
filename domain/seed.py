@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 
 from domain import tours, instruments, cases, preferences, recommendations
-from runtime.errors import BusinessError
+from domain import pickup
 
 DATA = Path(__file__).resolve().parents[1] / "fixtures" / "desk.json"
 MODULES = {
@@ -25,6 +25,8 @@ def seed(conn):
         record = source[key]
         if module.current(conn, record["ref"]) is None:
             module.apply(conn, record, "operator")
+    # 把装箱推荐名册投影为领箱台账（按箱号去重，含每只箱的荐单数）。
+    pickup.sync_roster(conn)
     return {"examples": len(source), "desk": 'rec-7'}
 
 

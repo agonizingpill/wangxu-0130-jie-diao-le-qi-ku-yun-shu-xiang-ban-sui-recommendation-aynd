@@ -17,6 +17,7 @@
 ```sh
 python3 -m app seed
 python3 -m app demo
+python3 -m app pickup-scenario
 python3 -m app commands --role operator
 python3 -m app call inspect-recommendation --body '{"ref": "rec-7"}' 
 python3 -m unittest
@@ -40,3 +41,22 @@ python3 -m app call plan-tour-cases --body '{"tour": "tour-winter", "performer":
 ```
 
 确认数据的在线传播时，查询 `inspect-recommendation` 可读取持久化回执。
+
+## 领箱点验（班次成对出库）
+
+在装箱推荐名册上按班号领取两只同材质实箱：两只 `wood` 木箱试吊赶晚车、两只 `foam` 泡棉箱
+试压赶早展；四只箱挂 192 张荐单，名册按箱号去重。每班凑不成对不出库；两班并发由
+`BEGIN IMMEDIATE`、条件更新与主键约束保证不领同一只箱；班号即幂等键，重试不重复扣箱，
+凭班号可查箱号与当时剩余只数；待领箱数走索引聚合，连查 20 次至少 19 次在 5 毫秒内返回。
+
+```sh
+python3 -m app pickup-scenario                      # 重建 4 箱/192 荐单场景并自检全部条款
+python3 -m app call pickup --role operator \
+  --body '{"ref":"ban-evening-1","material":"wood","device":"trial-lift-crane"}'
+python3 -m app call inspect-pickup --body '{"ref":"ban-evening-1"}'
+python3 -m app call pending-boxes                   # {"pending": 2, ...}
+python3 -m app call pickup-roster                   # 192 张荐单去重为 4 只箱
+```
+
+完整命令、字段、并发与性能说明见 [docs/pickup.md](docs/pickup.md)，验收用例见
+`tests/test_pickup_feature.py`。
